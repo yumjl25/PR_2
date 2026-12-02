@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "protocol.hpp"
 
 #include <string>
 #include <sys/socket.h>
@@ -46,17 +47,7 @@ bool Client::sendMessage(const string& message){
         return false;
     }
 
-    size_t totalSent = 0;
-
-    while (totalSent < message.size()){
-        ssize_t sent = send(clientSocket, message.c_str() + totalSent, message.size() - totalSent, MSG_NOSIGNAL);
-        if (sent <= 0){
-            cerr << "Send failed" << endl;
-            return false;
-        }
-        totalSent += sent;
-    }
-    return true;
+    return Protocol::sendMessage(clientSocket, message);
 }
 
 bool Client::receiveMessage(string& message){
@@ -64,20 +55,5 @@ bool Client::receiveMessage(string& message){
         return false;
     }
 
-    message.clear();
-
-    char buffer[1024];
-
-    while(true){
-        ssize_t received = recv(clientSocket, buffer, sizeof(buffer), 0);
-        if (received < 0){
-            cerr << "Receive failed" << endl;
-            return false;
-        }
-        if (received == 0){
-            break;
-        }
-        message.append(buffer, received);
-    }
-    return !message.empty();
+    return Protocol::receiveMessage(clientSocket, message);
 }

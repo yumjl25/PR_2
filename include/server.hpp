@@ -7,6 +7,8 @@ class Server{
 private:
     int serverSocket;
     uint16_t port;
+    void handleClient(int clientSocket);
+
 public:
     explicit Server(uint16_t port);
     ~Server();

@@ -1,5 +1,9 @@
 #include "server.hpp"
+#include "protocol.hpp"
+#include "requesthandler.hpp"
 #include <iostream>
+#include <string>
+#include <cerrno>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
@@ -7,6 +11,7 @@
 using namespace std;
 
 Server::Server(uint16_t port) : serverSocket(-1), port(port) {}
+
 Server::~Server(){
     if (serverSocket != -1){
         close(serverSocket);
@@ -56,33 +61,34 @@ void Server::run(){
         int clientSocket = accept(serverSocket, nullptr, nullptr);
 
         if (clientSocket == -1){
-            cerr << "Accept failed" << endl;
-            continue;
+            if (errno == EINTR){
+                continue;
+            }
+            cerr << "Accepted failed" << endl;
+            break;
         }
 
         cout << "Client connected" << endl;
 
-        char buffer[1024];
-
-        ssize_t received = recv(clientSocket, buffer, sizeof(buffer) - 1, 0);
-        if (received > 0){
-            buffer[received] = '\0';
-
-            cout << "Received: " << buffer << endl;
-
-            const char response[] = "Message received\n";
-
-            if (send(clientSocket, response, sizeof(response) - 1, MSG_NOSIGNAL) == -1) {
-                cerr << "Send failed" << endl;
-            }
-        }
-        else if (received == 0){
-            cout << "Client disconnected\n";
-        }
-        else {
-            cerr << "Receive failed\n";
-        }
-
-        close(clientSocket);
+        handleClient(clientSocket);
     }
+}
+
+void Server::handleClient(int clientSocket){
+    RequestHandler handler;
+    string message;
+
+    while(Protocol::receiveMessage(clientSocket, message)){
+        cout << "Message received: " << message << endl;
+        
+        string response = handler.handleRequest(message);
+
+        if (!Protocol::sendMessage(clientSocket, response)){
+            cerr << "Send failed" << endl;
+            break;
+        }
+    }
+    close(clientSocket);
+
+    cout << "Client disconnected" << endl;
 }

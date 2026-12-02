@@ -2,6 +2,8 @@
 #include <iostream>
 #include <string>
 
+using namespace std;
+
 int main() {
     Client client("127.0.0.1", 8080);
 
@@ -9,26 +11,35 @@ int main() {
         return 1;
     }
 
-    std::string message;
+    string message;
+    string response;
 
-    std::cout << "Enter message: ";
-    std::getline(std::cin, message);
+    while (true){
+        cout << "db> ";
 
-    if (message.empty()) {
-        return 1;
+        if (!getline(cin, message)){
+            break;
+        }
+
+        if (message == "exit"){
+            break;
+        }
+
+        if (message.empty()){
+            continue;
+        }
+
+        if (!client.sendMessage(message)){
+            cerr << "Send failed" << endl;
+            break;
+        }
+
+        if (!client.receiveMessage(response)){
+            cerr << "Receive failed" << endl;
+            break;
+        }
+
+        cout << response << endl;
     }
-
-    if (!client.sendMessage(message)) {
-        return 1;
-    }
-
-    std::string response;
-
-    if (!client.receiveMessage(response)) {
-        return 1;
-    }
-
-    std::cout << "Server response: " << response;
-
     return 0;
 }
