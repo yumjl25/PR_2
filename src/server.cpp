@@ -10,7 +10,7 @@
 
 using namespace std;
 
-Server::Server(uint16_t port) : serverSocket(-1), port(port) {}
+Server::Server(uint16_t port, Schema* schema, Storage* storage) : serverSocket(-1), port(port), schema(schema), storage(storage) {}
 
 Server::~Server(){
     if (serverSocket != -1){
@@ -75,7 +75,7 @@ void Server::run(){
 }
 
 void Server::handleClient(int clientSocket){
-    RequestHandler handler;
+    RequestHandler handler(schema, storage);
     string message;
 
     while(Protocol::receiveMessage(clientSocket, message)){

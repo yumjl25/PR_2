@@ -3,11 +3,16 @@
 
 #include <string>
 #include "document.hpp"
+#include "schema.hpp"
+#include "storage.hpp"
 
 class RequestHandler{
 private:
     std::string createResponse(bool success, const std::string& message, int count = 0, const JsonValue* data = nullptr);
+    Schema* schema;
+    Storage* storage;
 public:
+    RequestHandler(Schema* schema, Storage* storage);
     std::string handleRequest(const std::string& request);
 };
 

@@ -2,6 +2,8 @@
 #define SERVER_HPP
 
 #include <cstdint>
+#include "schema.hpp"
+#include "storage.hpp"
 
 class Server{
 private:
@@ -9,8 +11,11 @@ private:
     uint16_t port;
     void handleClient(int clientSocket);
 
+    Schema* schema;
+    Storage* storage;
+
 public:
-    explicit Server(uint16_t port);
+    Server(uint16_t port, Schema* schema, Storage* storage);
     ~Server();
     bool start();
     void run();
