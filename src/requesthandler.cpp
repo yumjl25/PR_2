@@ -1,5 +1,6 @@
 #include "requesthandler.hpp"
 #include "jsonparser.hpp"
+#include "list.hpp"
 
 
 using namespace std;
@@ -142,12 +143,76 @@ string RequestHandler::handleRequest(const string& request){
         }
     }else if (op == "find"){
         JsonValue* query = root->find("query");
+        JsonValue* limitValue = root->find("limit");
+        JsonValue* projectionValue = root->find("projection");
+        JsonValue* sortValue = root->find("sort");
+
+        int limit = 0;
+        List projection;
+        string sortField;
+        bool ascending = true;
+        string error;
 
         if (query == nullptr || query->getType() != JSON_OBJECT){
             response = createResponse(false, "Invalid query");
         }
-        else{
-            response = createResponse(true, "Find request accepted");
+
+        if (error.empty() && limitValue != nullptr){
+            if (limitValue->getType() != JSON_INT){
+                error = "Invalid limit";
+            }else{
+                limit = stoi(limitValue->getValue());
+                if (limit < 0){
+                    error = "Invalid value";
+                }
+            }
+        }
+
+        if (error.empty() && projectionValue != nullptr){
+            if (projectionValue->getType() != JSON_OBJECT){
+                error = "Invalid projection";
+            }else{
+                JsonValue* current = projectionValue->getChild();
+                while (current != nullptr){
+                    if (current->getType() != JSON_INT || current->getValue() != "1"){
+                        error = "Invalid projection field";
+                        break;
+                    }
+
+                    projection.pushTail(current->getKey());
+                    current = current->getNext();
+                }
+            }
+        }
+
+        if (error.empty() && sortValue != nullptr){
+            if (sortValue->getType() != JSON_OBJECT){
+                error = "Invalid sort";
+            }
+            else{
+                JsonValue* field = sortValue->getChild();
+
+                if (field == nullptr || field->getNext() != nullptr || field->getType() != JSON_INT || (field->getValue() != "1" && field->getValue() != "-1")){
+                    error = "Invalid sort field";
+                }
+                else{
+                    sortField = field->getKey();
+                    ascending = field->getValue() == "1";
+                }
+            }
+        }
+
+        if (!error.empty()){
+            response = createResponse(false, error);
+        }else{
+            JsonValue result;
+            result.setArray();
+            int found = storage->find(collectionName, query, limit, projectionValue != nullptr ? &projection : nullptr, sortField, ascending, &result);
+            if (found < 0){
+                response = createResponse(false, "Find failed");
+            }else{
+                response = createResponse(true, "Documents found", found, &result);
+            }
         }
     }else{
         response = createResponse(false, "Unknown operation");

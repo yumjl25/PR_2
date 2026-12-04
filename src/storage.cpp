@@ -422,7 +422,7 @@ bool Storage::matchesFilter(const JsonValue* document, const JsonValue* filter) 
     return true;
 }
 
-int Storage::findInternal(const string& collectionName, const JsonValue* filter, int limit, const List* projection) const {
+int Storage::findInternal(const string& collectionName, const JsonValue* filter, int limit, const List* projection, JsonValue* result) const {
     if (schema == nullptr) return -1;
 
     if (schema->findCollection(collectionName) == nullptr){
@@ -453,9 +453,13 @@ int Storage::findInternal(const string& collectionName, const JsonValue* filter,
         const JsonValue* current = root->getChild();
         while(current != nullptr){
             if (matchesFilter(current, filter)){
-                cout << current->getKey() << ":";
-                printDocument(current, projection);
-                cout << endl;
+                if (result == nullptr){
+                    cout << current->getKey() << ":";
+                }
+                printDocument(current, projection, result);
+                if (result == nullptr){
+                    cout << endl;
+                }
                 foundCount++;
                 if (limit > 0 && foundCount >= limit) {
                     delete root;
@@ -471,17 +475,17 @@ int Storage::findInternal(const string& collectionName, const JsonValue* filter,
 }
 
 
-int Storage::find(const string& collectionName, const JsonValue* filter, int limit, const List* projection, const string& sortField, bool ascending) const {
+int Storage::find(const string& collectionName, const JsonValue* filter, int limit, const List* projection, const string& sortField, bool ascending, JsonValue* result) const {
     if (limit < 0){
         cerr << "Invalid limit" << endl;
         return -1;
     }
 
     if(sortField.empty()){
-        return findInternal(collectionName, filter, limit, projection);
+        return findInternal(collectionName, filter, limit, projection, result);
     }
 
-    return findSorted(collectionName, filter, limit, projection, sortField, ascending);
+    return findSorted(collectionName, filter, limit, projection, sortField, ascending, result);
 }
 
 bool Storage::findOne(const string& collectionName, const JsonValue* filter) const {
@@ -653,36 +657,47 @@ bool Storage::matchesLogical(const JsonValue* document, const JsonValue* conditi
     return false;
 }
 
-void Storage::printDocument(const JsonValue* document, const List* projection) const {
+void Storage::printDocument(const JsonValue* document, const List* projection, JsonValue* result) const {
     if (document == nullptr) return;
+    JsonValue* output = new JsonValue();
+
     if (projection == nullptr){
-        cout << JsonParser::stringify(document);
-        return;
-    }
-    cout << "{";
-    bool first = true;
-
-    for (int i = 0; i < projection->getSize(); i++){
-        string fieldName;
-        if (!projection->getAt(i, fieldName)){
-            continue;
+        if(!output->copyFrom(document)){
+            delete output;
+            return;
         }
-        
-        const JsonValue* field = document->find(fieldName);
-        if (field == nullptr) continue;
+    }else{
+        output->setObject();
 
-        if(!first) cout << ",";
-        JsonValue* keyValue = new JsonValue();
-        keyValue->setString(fieldName);
+        for (int i = 0; i < projection->getSize(); i++){
+            string fieldName;
+            if (!projection->getAt(i, fieldName)){
+                continue;
+            }
 
-        cout << JsonParser::stringify(keyValue);
-        cout << ":";
-        cout << JsonParser::stringify(field);
+            const JsonValue* field = document->find(fieldName);
+            if (field == nullptr) continue;
 
-        delete keyValue;
-        first = false;
+            JsonValue* fieldCopy = new JsonValue();
+            if (!fieldCopy->copyFrom(field)){
+                delete fieldCopy;
+                delete output;
+                return;
+            }
+
+            fieldCopy->setKey(fieldName);
+            output->addChild(fieldCopy);
+        }
     }
-    cout << "}";
+
+    if (result != nullptr){
+        result->addChild(output);
+    }else{
+        cout << JsonParser::stringify(output) << endl;
+        delete output;
+    }
+
+    
 }
 
 JsonValue* Storage::storageLoadFile(const string& filename) const {
@@ -938,7 +953,7 @@ int Storage::compareDocument(const JsonValue* first, const JsonValue* second, co
     return 0;
 }
 
-int Storage::findSorted(const string& collectionName, const JsonValue* filter, int limit, const List* projection, const string& sortField, bool ascending) const {
+int Storage::findSorted(const string& collectionName, const JsonValue* filter, int limit, const List* projection, const string& sortField, bool ascending, JsonValue* result) const {
     if (schema == nullptr) return -1;
     if (schema->findCollection(collectionName) == nullptr){
         cerr << "Collection not found: " << collectionName << endl;
@@ -1054,11 +1069,15 @@ int Storage::findSorted(const string& collectionName, const JsonValue* filter, i
             break;
         }
 
-        cout << document->getKey() << ":";
+        if (result == nullptr){
+            cout << document->getKey() << ":";
+        }
 
-        printDocument(document, projection);
+        printDocument(document, projection, result);
 
-        cout << endl;
+        if (result == nullptr){
+            cout << endl;
+        }
 
         foundCount++;
 
