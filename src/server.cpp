@@ -10,9 +10,11 @@
 
 using namespace std;
 
-Server::Server(uint16_t port, Schema* schema, Storage* storage) : serverSocket(-1), port(port), schema(schema), storage(storage) {}
+Server::Server(uint16_t port, Schema* schema, Storage* storage) : serverSocket(-1), port(port), schema(schema), storage(storage), running(false), writeRunning(false) {}
 
 Server::~Server(){
+    stopWorkers();
+
     if (serverSocket != -1){
         close(serverSocket);
     }
@@ -53,9 +55,16 @@ bool Server::start(){
 }
 
 void Server::run(){
-    if (serverSocket == - 1){
-        return;
+    {
+        lock_guard<mutex> lock(queueMutex);
+        running = true;
     }
+
+    for (int i = 0; i < WORKER_COUNT; i++){
+        workers[i] = thread(&Server::workerLoop, this);
+    }
+
+    cout << "Worker pool started" << endl;
 
     while(true){
         int clientSocket = accept(serverSocket, nullptr, nullptr);
@@ -70,8 +79,14 @@ void Server::run(){
 
         cout << "Client connected" << endl;
 
-        handleClient(clientSocket);
+        {
+            lock_guard<mutex> lock(queueMutex);
+            connectionQueue.push(clientSocket);
+        }
+
+        queueCondition.notify_one();
     }
+    stopWorkers();
 }
 
 void Server::handleClient(int clientSocket){
@@ -80,8 +95,13 @@ void Server::handleClient(int clientSocket){
 
     while(Protocol::receiveMessage(clientSocket, message)){
         cout << "Message received: " << message << endl;
-        
-        string response = handler.handleRequest(message);
+
+        string response;
+
+        {
+            lock_guard<mutex> lock(databaseMutex);
+            response = handler.handleRequest(message);
+        }
 
         if (!Protocol::sendMessage(clientSocket, response)){
             cerr << "Send failed" << endl;
@@ -91,4 +111,45 @@ void Server::handleClient(int clientSocket){
     close(clientSocket);
 
     cout << "Client disconnected" << endl;
+}
+
+void Server::workerLoop(){
+    while(true){
+        int clientSocket;
+        {
+            unique_lock<mutex> lock(queueMutex);
+            queueCondition.wait(lock, [this](){
+                return !connectionQueue.isEmpty() || !running;
+            });
+
+            if (!running){
+                return;
+            }
+
+            if (!connectionQueue.pop(clientSocket)){
+                continue;
+            }
+        }
+
+        handleClient(clientSocket);
+    }
+}
+
+void Server::stopWorkers(){
+    {
+        lock_guard<mutex> lock(queueMutex);
+        running = false;
+        int clientSocket;
+        while(connectionQueue.pop(clientSocket)){
+            close(clientSocket);
+        }
+    }
+
+    queueCondition.notify_all();
+
+    for (int i = 0; i < WORKER_COUNT; i++){
+        if (workers[i].joinable()){
+            workers[i].join();
+        }
+    }
 }
